@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Galaxie Multiplication - CE1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050a14;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; 
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hud-top {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        .score-box {
+            background: rgba(10, 25, 50, 0.8);
+            padding: 8px 15px;
+            border-radius: 12px;
+            border: 2px solid #3b82f6;
+            color: white;
+            font-weight: bold;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        
+        /* Barre de temps */
+        .timer-container {
+            position: absolute;
+            top: 80px; /* Juste sous le HUD */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60%;
+            max-width: 400px;
+            height: 14px;
+            background: rgba(30, 41, 59, 0.6);
+            border-radius: 10px;
+            border: 2px solid #64748b;
+            overflow: hidden;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        #timer-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #22c55e, #86efac); /* Vert */
+            transition: width 1s linear;
+        }
+
+        #question-display {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.9);
+            border: 3px solid #fbbf24;
+            padding: 5px 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 0 25px rgba(251, 191, 36, 0.4);
+            pointer-events: auto;
+        }
+        #question-text {
+            font-size: 1rem;
+            color: #93c5fd;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        #question-math {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #ffffff;
+            line-height: 1;
+            text-shadow: 2px 2px 0px #000;
+        }
+
+        /* Bouton de tir (Mobile) */
+        #shoot-btn {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 90px;
+            height: 90px;
+            background: rgba(59, 130, 246, 0.6);
+            border: 4px solid #60a5fa;
+            border-radius: 50%;
+            color: white;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);
+            font-size: 1.2rem;
+        }
+        #shoot-btn:active { background: #2563eb; transform: scale(0.95); }
+
+        /* Écrans Overlay (Menu, Game Over) */
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 10, 20, 0.96);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            pointer-events: auto;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        
+        .btn-main {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: white;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 1.5rem;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            margin: 15px;
+            transition: transform 0.1s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+
+        select {
+            background: #1e293b;
+            color: white;
+            border: 2px solid #3b82f6;
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            outline: none;
+            cursor: pointer;
+        }
+        
+        /* Feedback visuel */
+        #feedback-msg {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 4rem;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(0,0,0,0.8);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 20;
+        }
+        .text-green { color: #4ade80; }
+        .text-red { color: #ef4444; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div class="score-box">
+                <span class="text-xs text-blue-300">SCORE</span>
+                <span id="score" class="text-2xl">0</span>
+            </div>
+            <div class="score-box" style="align-items: flex-end;">
+                <span class="text-xs text-red-300">VIES</span>
+                <span id="lives" class="text-2xl text-red-400">❤️❤️❤️❤️❤️</span>
+            </div>
+        </div>
+
+        <div id="question-display" class="hidden">
+            <div id="question-text">Calcule :</div>
+            <div id="question-math">2 x 3</div>
+        </div>
+
+        <!-- BARRE DE TEMPS -->
+        <div class="timer-container hidden" id="timer-container">
+            <div id="timer-bar"></div>
+        </div>
+
+        <div id="feedback-msg"></div>
+
+        <div id="touch-controls" class="hidden">
+            <div id="shoot-btn">FEU</div>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <h1 id="overlay-title" class="text-6xl font-black text-white mb-2 italic uppercase text-center tracking-tighter" 
+            style="text-shadow: 0 0 30px #2563eb;">
+            GALAXIE<br><span class="text-yellow-400">MULTIPLICATION</span>
+        </h1>
+        <p id="overlay-msg" class="text-blue-200 mb-8 text-xl max-w-md mx-auto">
+            Pilote le vaisseau bleu.<br>
+            Fonce dans la <b class="text-green-400">bonne réponse</b>.<br>
+            Tire sur les astéroïdes et les ennemis !
+        </p>
+        
+        <div class="flex flex-col items-center w-full max-w-sm">
+            <label for="difficulty" class="text-blue-300 mb-2 font-bold">Quelles tables réviser ?</label>
+            <select id="difficulty" class="w-full text-center">
+                <option value="1,2,3,4,5">Tables de 1 à 5 (Débutant)</option>
+                <option value="2">Table de 2 uniquement</option>
+                <option value="5">Table de 5 uniquement</option>
+                <option value="10">Table de 10 uniquement</option>
+                <option value="3,4">Tables de 3 et 4</option>
+                <option value="1,2,3,4,5,6,7,8,9,10">Toutes les tables (1 à 10)</option>
+            </select>
+            <button id="start-btn" class="btn-main">DÉCOLLAGE 🚀</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        /**
+         * CONFIGURATION DU JEU
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // États du jeu
+        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let score = 0;
+        let lives = 5;
+        let tablesToPractice = [1, 2, 3, 4, 5];
+        let currentQuestion = { a: 2, b: 3, ans: 6 };
+        
+        // Timer
+        let gameTimeTotal = 120; // 2 minutes (120 secondes)
+        let gameTimeLeft = 120;
+        let timerInterval;
+
+        // Dimensions
+        const PLAYER_W = 60, PLAYER_H = 50;
+        
+        // Assets
+        const ASSETS = {
+            ship: 'playerShip2_blue.png',
+            laserPlayer: 'laserBlue13.png',
+            laserEnemy: 'laserRed13.png',
+            meteors: ['meteorBrown_big1.png', 'meteorBrown_big2.png', 'meteorBrown_big3.png'],
+            enemies: ['enemyBlack1.png', 'enemyBlack3.png', 'enemyBlack4.png']
+        };
+
+        const images = {};
+        let assetsLoaded = 0;
+        
+        function loadImages() {
+            // Helper pour charger une image
+            const load = (name, src) => {
+                const img = new Image();
+                img.src = src;
+                img.onload = () => assetsLoaded++;
+                images[name] = img;
+            };
+
+            load('ship', ASSETS.ship);
+            load('laserPlayer', ASSETS.laserPlayer);
+            load('laserEnemy', ASSETS.laserEnemy);
+            ASSETS.meteors.forEach((src, i) => load(`meteor${i}`, src));
+            ASSETS.enemies.forEach((src, i) => load(`enemy${i}`, src));
+        }
+        loadImages();
+
+        // Audio Context (Simple synthétiseur pour éviter les fichiers externes)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'shoot') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.1);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(50, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.001, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'explosion') {
+                // BOUM ! Plus fort et grave pour les astéroïdes
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(120, now);
+                osc.frequency.exponentialRampToValueAtTime(10, now + 0.4);
+                gain.gain.setValueAtTime(0.3, now); // Volume plus fort
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc.start(now); osc.stop(now + 0.4);
+            } else if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.setValueAtTime(600, now + 0.1);
+                osc.frequency.setValueAtTime(800, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.4);
+                osc.start(now); osc.stop(now + 0.4);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.3);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            }
+        }
+
+        // Entités
+        let ship = { x: 0, y: 0, w: PLAYER_W, h: PLAYER_H, speed: 8 };
+        let playerLasers = [];
+        let enemyLasers = [];
+        let meteors = [];
+        let enemies = [];
+        let hearts = [];
+        let answerBoxes = [];
+        let particles = [];
+        let stars = [];
+
+        // UI Elements
+        const overlay = document.getElementById('overlay');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const questionDisplay = document.getElementById('question-display');
+        const questionMath = document.getElementById('question-math');
+        const feedbackMsg = document.getElementById('feedback-msg');
+        const shootBtn = document.getElementById('shoot-btn');
+        const touchControls = document.getElementById('touch-controls');
+        const timerContainer = document.getElementById('timer-container');
+        const timerBar = document.getElementById('timer-bar');
+
+        // Inputs
+        const keys = {};
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+        window.addEventListener('keydown', e => { if(e.code === 'Space') firePlayerLaser(); });
+
+        canvas.addEventListener('touchstart', e => { e.preventDefault(); updateShipTouch(e.touches[0]); });
+        canvas.addEventListener('touchmove', e => { e.preventDefault(); updateShipTouch(e.touches[0]); });
+        
+        shootBtn.addEventListener('touchstart', e => { e.preventDefault(); firePlayerLaser(); });
+        shootBtn.addEventListener('mousedown', e => { e.preventDefault(); firePlayerLaser(); });
+
+        function updateShipTouch(touch) {
+            ship.x = touch.clientX - ship.w / 2;
+            ship.y = touch.clientY - ship.h - 80; // Un peu au dessus du doigt
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ship.x = canvas.width/2 - ship.w/2;
+            ship.y = canvas.height - 150;
+            initStars();
+        }
+        window.onresize = resize;
+
+        function initStars() {
+            stars = [];
+            for(let i=0; i<100; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 2,
+                    speed: Math.random() * 2 + 0.5
+                });
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // LOGIQUE MATHÉMATIQUE
+        // ------------------------------------------------------------------
+
+        function generateQuestion() {
+            const table = tablesToPractice[Math.floor(Math.random() * tablesToPractice.length)];
+            const multiplier = Math.floor(Math.random() * 10) + 1;
+            
+            currentQuestion = { a: table, b: multiplier, ans: table * multiplier };
+            questionMath.innerText = `${table} x ${multiplier}`;
+
+            spawnAnswerBoxes();
+        }
+
+        function spawnAnswerBoxes() {
+            answerBoxes = [];
+            
+            let answers = [currentQuestion.ans];
+            while (answers.length < 4) {
+                let fake;
+                const offset = Math.floor(Math.random() * 5) + 1;
+                if (Math.random() > 0.5) fake = currentQuestion.ans + offset;
+                else fake = Math.max(0, currentQuestion.ans - offset);
+                
+                if (Math.random() < 0.3) {
+                    fake = currentQuestion.a * (Math.floor(Math.random() * 10) + 1);
+                }
+
+                if (!answers.includes(fake) && fake >= 0) {
+                    answers.push(fake);
+                }
+            }
+
+            answers.sort(() => Math.random() - 0.5);
+
+            const zoneWidth = canvas.width / 4;
+            for (let i = 0; i < 4; i++) {
+                answerBoxes.push({
+                    x: i * zoneWidth + (zoneWidth - 80) / 2, 
+                    y: -150,
+                    w: 80,
+                    h: 100,
+                    val: answers[i],
+                    color: `hsla(${Math.random() * 360}, 70%, 60%, 0.5)`,
+                    // VITESSE RÉDUITE : De 1.5 à 0.8
+                    speed: 0.8 
+                });
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // SPAWNERS
+        // ------------------------------------------------------------------
+
+        function spawnMeteor() {
+            if (gameState !== 'PLAYING') return;
+            const size = 40 + Math.random() * 60;
+            const imgIndex = Math.floor(Math.random() * ASSETS.meteors.length);
+            meteors.push({
+                x: Math.random() * (canvas.width - size),
+                y: -100,
+                w: size,
+                h: size,
+                imgKey: `meteor${imgIndex}`,
+                speed: 2 + Math.random() * 2,
+                angle: 0,
+                rotSpeed: (Math.random() - 0.5) * 0.1,
+                // SANTÉ RÉDUITE : 1 coup pour détruire
+                hp: 1 
+            });
+            setTimeout(spawnMeteor, 2000);
+        }
+
+        function spawnEnemy() {
+            if (gameState !== 'PLAYING') return;
+            const imgIndex = Math.floor(Math.random() * ASSETS.enemies.length);
+            const moveType = Math.random() > 0.5 ? 'sine' : 'straight';
+            
+            enemies.push({
+                x: Math.random() * (canvas.width - 60),
+                y: -80,
+                w: 60,
+                h: 60,
+                imgKey: `enemy${imgIndex}`,
+                speed: 2 + Math.random(),
+                moveType: moveType,
+                startX: 0, 
+                time: 0,
+                hp: 1,
+                lastShot: Date.now()
+            });
+            enemies[enemies.length-1].startX = enemies[enemies.length-1].x;
+            
+            setTimeout(spawnEnemy, 3000);
+        }
+
+        function spawnHeart() {
+            if (gameState !== 'PLAYING') return;
+            if (Math.random() < 0.4) {
+                hearts.push({
+                    x: Math.random() * (canvas.width - 40),
+                    y: -50,
+                    size: 30,
+                    speed: 3
+                });
+            }
+            setTimeout(spawnHeart, 10000);
+        }
+
+        function firePlayerLaser() {
+            if (gameState !== 'PLAYING') return;
+            playerLasers.push({ x: ship.x + ship.w/2 - 4.5, y: ship.y, w: 9, h: 37 });
+            playSound('shoot');
+        }
+
+        function enemyShoot(enemy) {
+            enemyLasers.push({ x: enemy.x + enemy.w/2 - 4.5, y: enemy.y + enemy.h, w: 9, h: 37 });
+        }
+
+        // ------------------------------------------------------------------
+        // UPDATE LOOP
+        // ------------------------------------------------------------------
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            // --- Vaisseau ---
+            if (keys['ArrowLeft']) ship.x -= ship.speed;
+            if (keys['ArrowRight']) ship.x += ship.speed;
+            if (keys['ArrowUp']) ship.y -= ship.speed;
+            if (keys['ArrowDown']) ship.y += ship.speed;
+
+            if (ship.x < 0) ship.x = 0;
+            if (ship.x > canvas.width - ship.w) ship.x = canvas.width - ship.w;
+            if (ship.y < 0) ship.y = 0;
+            if (ship.y > canvas.height - ship.h) ship.y = canvas.height - ship.h;
+
+            // --- Background Stars ---
+            stars.forEach(s => {
+                s.y += s.speed;
+                if(s.y > canvas.height) { s.y = 0; s.x = Math.random() * canvas.width; }
+            });
+
+            // --- Lasers Joueur ---
+            for (let i = playerLasers.length - 1; i >= 0; i--) {
+                const l = playerLasers[i];
+                l.y -= 12;
+                if (l.y < -50) { playerLasers.splice(i, 1); continue; }
+
+                // Collision Laser -> Ennemi
+                let hitEnemy = false;
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    if (rectIntersect(l, e)) {
+                        createExplosion(e.x + e.w/2, e.y + e.h/2, '#ef4444');
+                        enemies.splice(j, 1);
+                        playerLasers.splice(i, 1);
+                        score += 10;
+                        hitEnemy = true;
+                        playSound('explosion'); // Ajout du son
+                        break;
+                    }
+                }
+                if (hitEnemy) continue;
+
+                // Collision Laser -> Météore
+                for (let j = meteors.length - 1; j >= 0; j--) {
+                    const m = meteors[j];
+                    if (rectIntersect(l, m)) {
+                        m.hp--;
+                        playerLasers.splice(i, 1);
+                        if (m.hp <= 0) {
+                            createExplosion(m.x + m.w/2, m.y + m.h/2, '#a8a29e');
+                            meteors.splice(j, 1);
+                            score += 5;
+                            playSound('explosion'); // Ajout du son EXPLOSION
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // --- Lasers Ennemis ---
+            for (let i = enemyLasers.length - 1; i >= 0; i--) {
+                const l = enemyLasers[i];
+                l.y += 8;
+                if (l.y > canvas.height) { enemyLasers.splice(i, 1); continue; }
+                
+                if (rectIntersect(l, ship)) {
+                    takeDamage();
+                    enemyLasers.splice(i, 1);
+                }
+            }
+
+            // --- Ennemis ---
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.y += e.speed;
+                
+                if (e.moveType === 'sine') {
+                    e.time += 0.05;
+                    e.x = e.startX + Math.sin(e.time) * 100;
+                }
+
+                if (Date.now() - e.lastShot > 1500 && Math.random() < 0.02) {
+                    enemyShoot(e);
+                    e.lastShot = Date.now();
+                }
+
+                if (e.y > canvas.height) enemies.splice(i, 1);
+                else if (rectIntersect(e, ship)) {
+                    takeDamage();
+                    createExplosion(e.x + e.w/2, e.y + e.h/2, '#ef4444');
+                    enemies.splice(i, 1);
+                }
+            }
+
+            // --- Météores ---
+            for (let i = meteors.length - 1; i >= 0; i--) {
+                const m = meteors[i];
+                m.y += m.speed;
+                m.angle += m.rotSpeed;
+
+                if (m.y > canvas.height) meteors.splice(i, 1);
+                else if (rectIntersect(m, ship)) {
+                    takeDamage();
+                    createExplosion(m.x + m.w/2, m.y + m.h/2, '#a8a29e');
+                    meteors.splice(i, 1);
+                }
+            }
+
+            // --- Cœurs ---
+            for (let i = hearts.length - 1; i >= 0; i--) {
+                const h = hearts[i];
+                h.y += h.speed;
+                if (ship.x < h.x + h.size && ship.x + ship.w > h.x &&
+                    ship.y < h.y + h.size && ship.y + ship.h > h.y) {
+                    lives = Math.min(lives + 1, 8); 
+                    updateLivesUI();
+                    playSound('correct'); 
+                    hearts.splice(i, 1);
+                } else if (h.y > canvas.height) {
+                    hearts.splice(i, 1);
+                }
+            }
+
+            // --- Boites de Réponse ---
+            let allBoxesGone = true;
+            for (let i = answerBoxes.length - 1; i >= 0; i--) {
+                const box = answerBoxes[i];
+                box.y += box.speed;
+
+                if (box.y < canvas.height) allBoxesGone = false;
+
+                if (rectIntersect(ship, box)) {
+                    if (box.val === currentQuestion.ans) {
+                        score += 50;
+                        playSound('correct');
+                        showFeedback("BRAVO !", "green");
+                        createExplosion(box.x + box.w/2, box.y + box.h/2, '#4ade80');
+                        answerBoxes = []; 
+                        generateQuestion();
+                        break; 
+                    } else {
+                        playSound('wrong');
+                        takeDamage(false); 
+                        showFeedback("DOMMAGE...", "red");
+                        answerBoxes.splice(i, 1); 
+                    }
+                }
+            }
+
+            if (answerBoxes.length === 0 && gameState === 'PLAYING') {
+                 generateQuestion();
+            }
+
+            scoreEl.textContent = score;
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function rectIntersect(r1, r2) {
+            return !(r2.x > r1.x + r1.w || 
+                     r2.x + r2.w < r1.x || 
+                     r2.y > r1.y + r1.h || 
+                     r2.y + r2.h < r1.y);
+        }
+
+        function takeDamage(fullExplosion = true) {
+            lives--;
+            updateLivesUI();
+            playSound('hit');
+            if (fullExplosion) createExplosion(ship.x + ship.w/2, ship.y + ship.h/2, '#3b82f6');
+            
+            if (lives <= 0) {
+                endGame("VAISSEAU DÉTRUIT");
+            }
+        }
+
+        function updateLivesUI() {
+            let str = "";
+            for(let i=0; i<lives; i++) str += "❤️";
+            livesEl.textContent = str;
+        }
+
+        function showFeedback(text, colorClass) {
+            feedbackMsg.innerText = text;
+            feedbackMsg.className = (colorClass === 'green') ? 'text-green' : 'text-red';
+            feedbackMsg.style.opacity = 1;
+            setTimeout(() => {
+                feedbackMsg.style.opacity = 0;
+            }, 1500);
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // RENDERING
+        // ------------------------------------------------------------------
+
+        function draw() {
+            ctx.fillStyle = '#050a14';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = 'white';
+            stars.forEach(s => {
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI*2);
+                ctx.fill();
+            });
+
+            if (gameState === 'PLAYING') {
+                meteors.forEach(m => {
+                    ctx.save();
+                    ctx.translate(m.x + m.w/2, m.y + m.h/2);
+                    ctx.rotate(m.angle);
+                    if(images[m.imgKey]) ctx.drawImage(images[m.imgKey], -m.w/2, -m.h/2, m.w, m.h);
+                    ctx.restore();
+                });
+
+                enemies.forEach(e => {
+                    if(images[e.imgKey]) ctx.drawImage(images[e.imgKey], e.x, e.y, e.w, e.h);
+                });
+
+                enemyLasers.forEach(l => {
+                    if(images['laserEnemy']) ctx.drawImage(images['laserEnemy'], l.x, l.y, l.w, l.h);
+                    else { ctx.fillStyle='red'; ctx.fillRect(l.x, l.y, l.w, l.h); }
+                });
+
+                playerLasers.forEach(l => {
+                    if(images['laserPlayer']) ctx.drawImage(images['laserPlayer'], l.x, l.y, l.w, l.h);
+                    else { ctx.fillStyle='blue'; ctx.fillRect(l.x, l.y, l.w, l.h); }
+                });
+
+                hearts.forEach(h => {
+                    drawHeartPath(h.x, h.y, h.size);
+                });
+
+                if(images['ship']) ctx.drawImage(images['ship'], ship.x, ship.y, ship.w, ship.h);
+
+                answerBoxes.forEach(box => {
+                    ctx.fillStyle = box.color;
+                    ctx.globalAlpha = 0.6; 
+                    
+                    roundRect(ctx, box.x, box.y, box.w, box.h, 10, true, true);
+                    
+                    ctx.globalAlpha = 1.0; 
+                    
+                    ctx.strokeStyle = "white";
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 40px Arial";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.shadowColor = "black";
+                    ctx.shadowBlur = 4;
+                    ctx.fillText(box.val, box.x + box.w/2, box.y + box.h/2);
+                    ctx.shadowBlur = 0;
+                });
+
+                particles.forEach(p => {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+                    ctx.globalAlpha = 1.0;
+                });
+            }
+
+            requestAnimationFrame(() => { update(); draw(); });
+        }
+
+        function drawHeartPath(x, y, size) {
+            ctx.save();
+            ctx.translate(x + size/2, y + size/2); 
+            const s = size / 30;
+            ctx.scale(s, s);
+            ctx.beginPath();
+            ctx.fillStyle = "#ec4899";
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(-10, -15, -25, -15, -25, 0);
+            ctx.bezierCurveTo(-25, 15, -10, 25, 0, 40);
+            ctx.bezierCurveTo(10, 25, 25, 15, 25, 0);
+            ctx.bezierCurveTo(25, -15, 10, -15, 0, 0);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+            if (fill) ctx.fill();
+            if (stroke) ctx.stroke();
+        }
+
+        // ------------------------------------------------------------------
+        // GESTION JEU
+        // ------------------------------------------------------------------
+
+        function startGame() {
+            const diffVal = document.getElementById('difficulty').value;
+            tablesToPractice = diffVal.split(',').map(Number);
+
+            score = 0;
+            lives = 5;
+            enemies = [];
+            meteors = [];
+            playerLasers = [];
+            enemyLasers = [];
+            hearts = [];
+            answerBoxes = [];
+            
+            // Gestion Timer
+            gameTimeLeft = gameTimeTotal;
+            timerBar.style.width = '100%';
+            timerContainer.classList.remove('hidden');
+            if(timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                gameTimeLeft--;
+                const pct = (gameTimeLeft / gameTimeTotal) * 100;
+                timerBar.style.width = pct + '%';
+                if (gameTimeLeft <= 0) endGame("TEMPS ÉCOULÉ");
+            }, 1000);
+
+            updateLivesUI();
+            
+            gameState = 'PLAYING';
+            overlay.classList.add('hidden');
+            questionDisplay.classList.remove('hidden');
+            touchControls.classList.remove('hidden');
+
+            generateQuestion();
+            spawnMeteor();
+            spawnEnemy();
+            spawnHeart();
+        }
+
+        function endGame(reason) {
+            gameState = 'GAMEOVER';
+            if(timerInterval) clearInterval(timerInterval);
+            document.getElementById('overlay-title').innerHTML = reason ? reason : "MISSION<br>TERMINÉE";
+            document.getElementById('overlay-msg').innerHTML = `Score final : <b>${score}</b><br>Bien joué !`;
+            document.getElementById('start-btn').textContent = "REJOUER";
+            overlay.classList.remove('hidden');
+            questionDisplay.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            timerContainer.classList.add('hidden');
+        }
+
+        document.getElementById('start-btn').onclick = startGame;
+        resize();
+        draw(); 
+
+    </script>
+</body>
+</html>
