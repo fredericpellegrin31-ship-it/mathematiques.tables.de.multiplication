@@ -49,10 +49,10 @@
             gap: 2px;
         }
         
-        /* Barre de temps */
+        /* Barre de temps - DESCENDUE PLUS BAS */
         .timer-container {
             position: absolute;
-            top: 80px; /* Juste sous le HUD */
+            top: 130px; 
             left: 50%;
             transform: translateX(-50%);
             width: 60%;
@@ -67,7 +67,7 @@
         #timer-bar {
             width: 100%;
             height: 100%;
-            background: linear-gradient(90deg, #22c55e, #86efac); /* Vert */
+            background: linear-gradient(90deg, #22c55e, #86efac);
             transition: width 1s linear;
         }
 
@@ -119,7 +119,6 @@
         }
         #shoot-btn:active { background: #2563eb; transform: scale(0.95); }
 
-        /* Écrans Overlay (Menu, Game Over) */
         #overlay {
             position: absolute;
             top: 0;
@@ -171,13 +170,15 @@
             top: 40%;
             left: 50%;
             transform: translate(-50%, -50%);
-            font-size: 4rem;
+            font-size: 3rem; 
             font-weight: bold;
+            text-align: center;
             text-shadow: 0 0 20px rgba(0,0,0,0.8);
             pointer-events: none;
             opacity: 0;
             transition: opacity 0.3s;
             z-index: 20;
+            width: 90%;
         }
         .text-green { color: #4ade80; }
         .text-red { color: #ef4444; }
@@ -202,7 +203,6 @@
             <div id="question-math">2 x 3</div>
         </div>
 
-        <!-- BARRE DE TEMPS -->
         <div class="timer-container hidden" id="timer-container">
             <div id="timer-bar"></div>
         </div>
@@ -242,28 +242,22 @@
     <canvas id="gameCanvas"></canvas>
 
     <script>
-        /**
-         * CONFIGURATION DU JEU
-         */
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         
-        // États du jeu
-        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let gameState = 'START';
         let score = 0;
         let lives = 5;
         let tablesToPractice = [1, 2, 3, 4, 5];
         let currentQuestion = { a: 2, b: 3, ans: 6 };
+        let questionActive = false;
         
-        // Timer
-        let gameTimeTotal = 120; // 2 minutes (120 secondes)
+        let gameTimeTotal = 120;
         let gameTimeLeft = 120;
         let timerInterval;
 
-        // Dimensions
         const PLAYER_W = 60, PLAYER_H = 50;
         
-        // Assets
         const ASSETS = {
             ship: 'playerShip2_blue.png',
             laserPlayer: 'laserBlue13.png',
@@ -276,7 +270,6 @@
         let assetsLoaded = 0;
         
         function loadImages() {
-            // Helper pour charger une image
             const load = (name, src) => {
                 const img = new Image();
                 img.src = src;
@@ -292,7 +285,6 @@
         }
         loadImages();
 
-        // Audio Context (Simple synthétiseur pour éviter les fichiers externes)
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         function playSound(type) {
             if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -317,11 +309,10 @@
                 gain.gain.linearRampToValueAtTime(0.001, now + 0.2);
                 osc.start(now); osc.stop(now + 0.2);
             } else if (type === 'explosion') {
-                // BOUM ! Plus fort et grave pour les astéroïdes
                 osc.type = 'sawtooth';
                 osc.frequency.setValueAtTime(120, now);
                 osc.frequency.exponentialRampToValueAtTime(10, now + 0.4);
-                gain.gain.setValueAtTime(0.3, now); // Volume plus fort
+                gain.gain.setValueAtTime(0.3, now);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
                 osc.start(now); osc.stop(now + 0.4);
             } else if (type === 'correct') {
@@ -342,7 +333,6 @@
             }
         }
 
-        // Entités
         let ship = { x: 0, y: 0, w: PLAYER_W, h: PLAYER_H, speed: 8 };
         let playerLasers = [];
         let enemyLasers = [];
@@ -352,8 +342,8 @@
         let answerBoxes = [];
         let particles = [];
         let stars = [];
+        let floatingTexts = []; // Pour les +5, +10, -25
 
-        // UI Elements
         const overlay = document.getElementById('overlay');
         const scoreEl = document.getElementById('score');
         const livesEl = document.getElementById('lives');
@@ -365,7 +355,6 @@
         const timerContainer = document.getElementById('timer-container');
         const timerBar = document.getElementById('timer-bar');
 
-        // Inputs
         const keys = {};
         window.addEventListener('keydown', e => keys[e.code] = true);
         window.addEventListener('keyup', e => keys[e.code] = false);
@@ -379,7 +368,7 @@
 
         function updateShipTouch(touch) {
             ship.x = touch.clientX - ship.w / 2;
-            ship.y = touch.clientY - ship.h - 80; // Un peu au dessus du doigt
+            ship.y = touch.clientY - ship.h - 80; 
         }
 
         function resize() {
@@ -403,11 +392,18 @@
             }
         }
 
-        // ------------------------------------------------------------------
-        // LOGIQUE MATHÉMATIQUE
-        // ------------------------------------------------------------------
+        function spawnFloatingText(x, y, text, color) {
+            floatingTexts.push({
+                x: x, y: y,
+                text: text,
+                color: color,
+                life: 1.0,
+                vy: -1 // Monte doucement
+            });
+        }
 
         function generateQuestion() {
+            questionActive = true;
             const table = tablesToPractice[Math.floor(Math.random() * tablesToPractice.length)];
             const multiplier = Math.floor(Math.random() * 10) + 1;
             
@@ -447,15 +443,10 @@
                     h: 100,
                     val: answers[i],
                     color: `hsla(${Math.random() * 360}, 70%, 60%, 0.5)`,
-                    // VITESSE RÉDUITE : De 1.5 à 0.8
                     speed: 0.8 
                 });
             }
         }
-
-        // ------------------------------------------------------------------
-        // SPAWNERS
-        // ------------------------------------------------------------------
 
         function spawnMeteor() {
             if (gameState !== 'PLAYING') return;
@@ -470,7 +461,6 @@
                 speed: 2 + Math.random() * 2,
                 angle: 0,
                 rotSpeed: (Math.random() - 0.5) * 0.1,
-                // SANTÉ RÉDUITE : 1 coup pour détruire
                 hp: 1 
             });
             setTimeout(spawnMeteor, 2000);
@@ -522,14 +512,9 @@
             enemyLasers.push({ x: enemy.x + enemy.w/2 - 4.5, y: enemy.y + enemy.h, w: 9, h: 37 });
         }
 
-        // ------------------------------------------------------------------
-        // UPDATE LOOP
-        // ------------------------------------------------------------------
-
         function update() {
             if (gameState !== 'PLAYING') return;
 
-            // --- Vaisseau ---
             if (keys['ArrowLeft']) ship.x -= ship.speed;
             if (keys['ArrowRight']) ship.x += ship.speed;
             if (keys['ArrowUp']) ship.y -= ship.speed;
@@ -540,19 +525,17 @@
             if (ship.y < 0) ship.y = 0;
             if (ship.y > canvas.height - ship.h) ship.y = canvas.height - ship.h;
 
-            // --- Background Stars ---
             stars.forEach(s => {
                 s.y += s.speed;
                 if(s.y > canvas.height) { s.y = 0; s.x = Math.random() * canvas.width; }
             });
 
-            // --- Lasers Joueur ---
+            // Lasers Joueur
             for (let i = playerLasers.length - 1; i >= 0; i--) {
                 const l = playerLasers[i];
                 l.y -= 12;
                 if (l.y < -50) { playerLasers.splice(i, 1); continue; }
 
-                // Collision Laser -> Ennemi
                 let hitEnemy = false;
                 for (let j = enemies.length - 1; j >= 0; j--) {
                     const e = enemies[j];
@@ -561,14 +544,14 @@
                         enemies.splice(j, 1);
                         playerLasers.splice(i, 1);
                         score += 10;
+                        spawnFloatingText(e.x + e.w/2, e.y, "+10", "#4ade80");
                         hitEnemy = true;
-                        playSound('explosion'); // Ajout du son
+                        playSound('explosion'); 
                         break;
                     }
                 }
                 if (hitEnemy) continue;
 
-                // Collision Laser -> Météore
                 for (let j = meteors.length - 1; j >= 0; j--) {
                     const m = meteors[j];
                     if (rectIntersect(l, m)) {
@@ -578,14 +561,15 @@
                             createExplosion(m.x + m.w/2, m.y + m.h/2, '#a8a29e');
                             meteors.splice(j, 1);
                             score += 5;
-                            playSound('explosion'); // Ajout du son EXPLOSION
+                            spawnFloatingText(m.x + m.w/2, m.y, "+5", "#4ade80");
+                            playSound('explosion');
                         }
                         break;
                     }
                 }
             }
 
-            // --- Lasers Ennemis ---
+            // Lasers Ennemis
             for (let i = enemyLasers.length - 1; i >= 0; i--) {
                 const l = enemyLasers[i];
                 l.y += 8;
@@ -597,7 +581,7 @@
                 }
             }
 
-            // --- Ennemis ---
+            // Ennemis
             for (let i = enemies.length - 1; i >= 0; i--) {
                 const e = enemies[i];
                 e.y += e.speed;
@@ -620,7 +604,7 @@
                 }
             }
 
-            // --- Météores ---
+            // Météores
             for (let i = meteors.length - 1; i >= 0; i--) {
                 const m = meteors[i];
                 m.y += m.speed;
@@ -634,7 +618,7 @@
                 }
             }
 
-            // --- Cœurs ---
+            // Cœurs
             for (let i = hearts.length - 1; i >= 0; i--) {
                 const h = hearts[i];
                 h.y += h.speed;
@@ -649,34 +633,64 @@
                 }
             }
 
-            // --- Boites de Réponse ---
-            let allBoxesGone = true;
+            // Boites de Réponse
+            let correctBoxStillVisible = false;
+
             for (let i = answerBoxes.length - 1; i >= 0; i--) {
                 const box = answerBoxes[i];
                 box.y += box.speed;
 
-                if (box.y < canvas.height) allBoxesGone = false;
+                // Check si c'est la bonne réponse et si elle est toujours à l'écran
+                if (box.val === currentQuestion.ans && box.y < canvas.height) {
+                    correctBoxStillVisible = true;
+                }
 
                 if (rectIntersect(ship, box)) {
                     if (box.val === currentQuestion.ans) {
+                        // BONNE RÉPONSE
                         score += 50;
                         playSound('correct');
                         showFeedback("BRAVO !", "green");
                         createExplosion(box.x + box.w/2, box.y + box.h/2, '#4ade80');
-                        answerBoxes = []; 
-                        generateQuestion();
+                        spawnFloatingText(box.x + box.w/2, box.y, "+50", "#4ade80");
+                        answerBoxes = []; // Fin question
+                        questionActive = false;
+                        setTimeout(generateQuestion, 1000); // Petit délai
                         break; 
                     } else {
+                        // MAUVAISE RÉPONSE - Fin du tour
+                        score = Math.max(0, score - 25); // Score min 0 ? Ou négatif ok.
                         playSound('wrong');
                         takeDamage(false); 
-                        showFeedback("DOMMAGE...", "red");
-                        answerBoxes.splice(i, 1); 
+                        showFeedback("Réponse : " + currentQuestion.ans, "green"); // Afficher la correction
+                        spawnFloatingText(box.x + box.w/2, box.y, "-25", "#ef4444");
+                        answerBoxes = []; // Empêche de choisir autre chose
+                        questionActive = false;
+                        setTimeout(generateQuestion, 2000); // Délai pour lire la correction
+                        break;
                     }
                 }
             }
 
-            if (answerBoxes.length === 0 && gameState === 'PLAYING') {
-                 generateQuestion();
+            // Gestion "Pas de réponse choisie"
+            // Si la question est active mais que la bonne réponse a disparu de l'écran (ou toutes les boites)
+            // On considère que c'est raté.
+            if (questionActive && !correctBoxStillVisible && answerBoxes.length > 0) {
+                 // La bonne réponse vient de sortir de l'écran ou n'est plus là
+                 // Mais comme on supprime answerBoxes quand on touche, il faut être subtil.
+                 // Le plus simple : vérifier si toutes les boites sont sorties de l'écran.
+                 let visibleBoxes = answerBoxes.filter(b => b.y < canvas.height);
+                 if (visibleBoxes.length === 0) {
+                    // Tout le monde est sorti, joueur n'a rien touché
+                    showFeedback("La réponse était : " + currentQuestion.ans, "green");
+                    answerBoxes = [];
+                    questionActive = false;
+                    setTimeout(generateQuestion, 2000);
+                 }
+            } else if (questionActive && answerBoxes.length === 0) {
+                // Cas de sécurité : plus de boites mais flag actif (rare)
+                questionActive = false;
+                generateQuestion();
             }
 
             scoreEl.textContent = score;
@@ -684,6 +698,13 @@
             particles.forEach((p, i) => {
                 p.x += p.vx; p.y += p.vy; p.life -= 0.05;
                 if(p.life <= 0) particles.splice(i, 1);
+            });
+
+            // Update Textes flottants
+            floatingTexts.forEach((t, i) => {
+                t.y += t.vy;
+                t.life -= 0.02;
+                if(t.life <= 0) floatingTexts.splice(i, 1);
             });
         }
 
@@ -717,7 +738,7 @@
             feedbackMsg.style.opacity = 1;
             setTimeout(() => {
                 feedbackMsg.style.opacity = 0;
-            }, 1500);
+            }, 1800);
         }
 
         function createExplosion(x, y, color) {
@@ -731,10 +752,6 @@
                 });
             }
         }
-
-        // ------------------------------------------------------------------
-        // RENDERING
-        // ------------------------------------------------------------------
 
         function draw() {
             ctx.fillStyle = '#050a14';
@@ -804,6 +821,18 @@
                     ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
                     ctx.globalAlpha = 1.0;
                 });
+
+                // Draw Floating Texts
+                floatingTexts.forEach(t => {
+                    ctx.globalAlpha = t.life;
+                    ctx.fillStyle = t.color;
+                    ctx.font = "bold 28px Arial";
+                    ctx.textAlign = "center";
+                    ctx.lineWidth = 3;
+                    ctx.strokeText(t.text, t.x, t.y);
+                    ctx.fillText(t.text, t.x, t.y);
+                    ctx.globalAlpha = 1.0;
+                });
             }
 
             requestAnimationFrame(() => { update(); draw(); });
@@ -841,10 +870,6 @@
             if (stroke) ctx.stroke();
         }
 
-        // ------------------------------------------------------------------
-        // GESTION JEU
-        // ------------------------------------------------------------------
-
         function startGame() {
             const diffVal = document.getElementById('difficulty').value;
             tablesToPractice = diffVal.split(',').map(Number);
@@ -857,8 +882,9 @@
             enemyLasers = [];
             hearts = [];
             answerBoxes = [];
+            floatingTexts = [];
+            questionActive = false;
             
-            // Gestion Timer
             gameTimeLeft = gameTimeTotal;
             timerBar.style.width = '100%';
             timerContainer.classList.remove('hidden');
